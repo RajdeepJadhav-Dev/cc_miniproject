@@ -14,20 +14,10 @@ export function useNotes() {
       // Setup Firebase real-time listener real
       const q = query(collection(db, 'notes'), orderBy('updatedAt', 'desc'));
       const unsubscribe = onSnapshot(q, (snapshot) => {
-        const notesData = snapshot.docs.map(doc => {
-          const data = doc.data();
-          let time = Date.now();
-          if (data.updatedAt && typeof data.updatedAt.toDate === 'function') {
-            time = data.updatedAt.toDate().getTime();
-          } else if (typeof data.updatedAt === 'number') {
-            time = data.updatedAt;
-          }
-          return {
-            id: doc.id,
-            ...data,
-            updatedAt: time
-          };
-        });
+        const notesData = snapshot.docs.map(doc => ({
+          id: doc.id,
+          ...doc.data()
+        }));
         setNotes(notesData);
         setLoading(false);
       }, (error) => {
