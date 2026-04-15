@@ -213,6 +213,7 @@ export function useNotes({ userId } = {}) {
       noteId,
       payload: updates,
       baseUpdatedAt,
+      baseContent: current ? current.content : null,
       clientTs: now
     };
     enqueue(change);
