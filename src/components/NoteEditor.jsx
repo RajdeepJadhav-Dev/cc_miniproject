@@ -45,12 +45,14 @@ export default function NoteEditor({ note, onUpdateNote, dbConnected }) {
 
   const formatDate = (timestamp) => {
     if (!timestamp) return '';
-    return new Date(timestamp).toLocaleString([], {
+    // Firestore timestamps can be objects, so we need to convert them
+    const date = timestamp.toDate ? timestamp.toDate() : new Date(timestamp);
+    return date.toLocaleString([], {
       weekday: 'short', month: 'short', day: 'numeric',
       hour: '2-digit', minute: '2-digit'
     });
   };
-
+//ok
   if (!note) {
     return (
       <div className="empty-state">

@@ -1,18 +1,29 @@
 import { useState, useEffect } from 'react';
-import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp, query, orderBy } from 'firebase/firestore'; // Intended to be replaced
-
-// We'll mock Firebase behavior with LocalStorage if `db` is unavailable
-import { db } from '../firebase/config';
+import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp, query, orderBy, where } from 'firebase/firestore';
+import { db, auth } from '../firebase/config';
+import { onAuthStateChanged } from 'firebase/auth';
 
 export function useNotes() {
   const [notes, setNotes] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [userId, setUserId] = useState(null);
 
-  // Load from local storage or firebase
   useEffect(() => {
+    const unsubscribeAuth = onAuthStateChanged(auth, (user) => {
+      setUserId(user ? user.uid : null);
+    });
+    return () => unsubscribeAuth();
+  }, []);
+
+  useEffect(() => {
+    if (!userId) {
+      setNotes([]);
+      setLoading(false);
+      return;
+    }
+
     if (db) {
-      // Setup Firebase real-time listener real
-      const q = query(collection(db, 'notes'), orderBy('updatedAt', 'desc'));
+      const q = query(collection(db, 'notes'), where('userId', '==', userId), orderBy('updatedAt', 'desc'));
       const unsubscribe = onSnapshot(q, (snapshot) => {
         const notesData = snapshot.docs.map(doc => ({
           id: doc.id,
@@ -22,52 +33,36 @@ export function useNotes() {
         setLoading(false);
       }, (error) => {
         console.error("Firebase fetch error:", error);
-        loadLocalNotes(); // fallback
+        setLoading(false);
       });
       return () => unsubscribe();
     } else {
-      loadLocalNotes();
+      // Local storage logic might need adjustment for multi-user
+      setLoading(false);
     }
-  }, []);
-
-  const loadLocalNotes = () => {
-    const saved = localStorage.getItem('local_notes');
-    if (saved) {
-      setNotes(JSON.parse(saved).sort((a,b) => b.updatedAt - a.updatedAt));
-    }
-    setLoading(false);
-  };
-
-  const saveLocalNotes = (newNotes) => {
-    setNotes(newNotes);
-    localStorage.setItem('local_notes', JSON.stringify(newNotes));
-  };
+  }, [userId]);
 
   const addNote = async () => {
+    if (!userId) return;
     const newNote = {
       title: 'Untitled Note',
       content: '',
-      updatedAt: Date.now(),
+      updatedAt: serverTimestamp(),
+      userId: userId,
     };
 
     if (db) {
       try {
-        newNote.updatedAt = serverTimestamp();
         const docRef = await addDoc(collection(db, 'notes'), newNote);
         return docRef.id;
       } catch (error) {
         console.error("Error adding doc:", error);
       }
-    } 
-    
-    // Fallback
-    const localId = Date.now().toString();
-    newNote.id = localId;
-    saveLocalNotes([newNote, ...notes]);
-    return localId;
+    }
   };
 
   const updateNote = async (id, updates) => {
+    if (!userId) return;
     if (db) {
       try {
         const noteRef = doc(db, 'notes', id);
@@ -78,25 +73,22 @@ export function useNotes() {
       } catch (error) {
         console.error("Error updating doc:", error);
       }
-      return;
     }
-
-    // Fallback
-    const updatedNotes = notes.map(note => 
-      note.id === id ? { ...note, ...updates, updatedAt: Date.now() } : note
-    );
-    saveLocalNotes(updatedNotes.sort((a, b) => b.updatedAt - a.updatedAt));
   };
 
   const deleteNote = async (id) => {
+    if (!userId) return;
     if (db) {
       try {
         await deleteDoc(doc(db, 'notes', id));
       } catch (error) {
         console.error("Error deleting doc:", error);
       }
-      return;
     }
+  };
+
+  return { notes, loading, addNote, updateNote, deleteNote };
+}
 
     // Fallback
     const updatedNotes = notes.filter(note => note.id !== id);
